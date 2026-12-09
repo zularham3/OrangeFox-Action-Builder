@@ -15,35 +15,35 @@ on:
         default: '12.1'
         type: choice
         options:
-        - 12.1
-        - 11.0
-        - 10.0
-        - 9.0
+          - 12.1
+          - 11.0
+          - 10.0
+          - 9.0
       DEVICE_TREE:
         description: 'Custom Recovery Tree'
         required: true
-        default: 'https://github.com/Elgoloxza/android_device_vivo_PD2171'
+        default: 'https://github.com/zularham3/twrp-device_tecno_TECNO-LJ6'
       DEVICE_TREE_BRANCH:
         description: 'Custom Recovery Tree Branch'
         required: true
-        default: 'main'
+        default: 'fox_12.1-hios15'
       DEVICE_PATH:
         description: 'Specify your device path.'
         required: true
-        default: 'device/vivo/PD2171'
+        default: 'device/tecno/TECNO-LJ6'
       DEVICE_NAME:
         description: 'Specify your Device Codename.'
         required: true
-        default: 'PD2171'
+        default: 'LJ6'
       BUILD_TARGET:
         description: 'Specify your Build Target'
         required: true
-        default: 'recovery'
+        default: 'vendorboot'
         type: choice
         options:
-        - boot
-        - recovery
-        - vendorboot
+          - boot
+          - recovery
+          - vendorboot
 
 jobs:
   build:
@@ -55,86 +55,108 @@ jobs:
     permissions:
       contents: write
     steps:
-    - name: Checkout
-      uses: actions/checkout@v3
-              
-    - name: Clean-up
-      uses: rokibhasansagar/slimhub_actions@main
+      - name: Checkout
+        uses: actions/checkout@v3
 
-    - name: Swap Space
-      uses: pierotofy/set-swap-space@master
-      with:
-        swap-size-gb: 12
-      
-    - name: Build Environment
-      run: |
-        sudo apt install aria2 -y
-        git clone https://gitlab.com/OrangeFox/misc/scripts
-        cd scripts
-        sudo bash setup/android_build_env.sh
-      
-    - name: Set-up Manifest
-      run: |
-        mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
-        cd ${GITHUB_WORKSPACE}/OrangeFox
-        git config --global user.name "Carlo Dandan"
-        git config --global user.email "jasminecarlo01@gmail.com"
-        git clone https://gitlab.com/OrangeFox/sync.git
-        cd sync
-        ./orangefox_sync.sh --branch ${{ github.event.inputs.MANIFEST_BRANCH }} --path ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+      - name: Clean-up
+        uses: rokibhasansagar/slimhub_actions@main
 
-    - name: Clone Device Tree
-      run: |
-        cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-        git clone ${{ github.event.inputs.DEVICE_TREE }} -b ${{ github.event.inputs.DEVICE_TREE_BRANCH }} ./${{ github.event.inputs.DEVICE_PATH }}
-        cd ${{ github.event.inputs.DEVICE_PATH }}
-        echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
+      - name: Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
 
-    - name: Check Manifest Branch
-      uses: haya14busa/action-cond@v1
-      id: fox_branch
-      with:
-        cond: ${{ github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' }}
-        if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image
-        if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka ${{ github.event.inputs.BUILD_TARGET }}image
-      
-    - name: Building OrangeFox
-      run: |
-        cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-        set +e
-        source build/envsetup.sh
-        export ALLOW_MISSING_DEPENDENCIES=true
-        set -e
-        ${{ steps.fox_branch.outputs.value }}
+      - name: Build Environment
+        run: |
+          sudo apt install aria2 -y
+          git clone https://gitlab.com/OrangeFox/misc/scripts
+          cd scripts
+          sudo bash setup/android_build_env.sh
 
-    - name: Set Build Date # For Build Date Info, currently using Asia/Manila
-      run: |
-        echo "BUILD_DATE=$(TZ=Asia/Manila date +%Y%m%d)" >> $GITHUB_ENV
+      - name: Set-up Manifest
+        run: |
+          mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
+          cd ${GITHUB_WORKSPACE}/OrangeFox
+          git config --global user.name "Carlo Dandan"
+          git config --global user.email "jasminecarlo01@gmail.com"
+          git clone https://gitlab.com/OrangeFox/sync.git
+          cd sync
+          ./orangefox_sync.sh --branch ${{ github.event.inputs.MANIFEST_BRANCH }} --path ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
 
-    - name: Check if Recovery Exist
-      run: |
-        cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
-        if [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img ]; then
-            echo "CHECK_IMG_IS_OK=true" >> $GITHUB_ENV
-        else
-            echo "Recovery out directory is empty."
-        fi
-        if [ -f out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.zip ]; then
-            echo "CHECK_ZIP_IS_OK=true" >> $GITHUB_ENV
-        else
-            echo "Recovery out directory is empty."
-        fi
+      - name: Clone Device Tree
+        run: |
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          git clone ${{ github.event.inputs.DEVICE_TREE }} -b ${{ github.event.inputs.DEVICE_TREE_BRANCH }} ./${{ github.event.inputs.DEVICE_PATH }}
+          cd ${{ github.event.inputs.DEVICE_PATH }}
+          echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
-    - name: Upload to Release
-      if: env.CHECK_IMG_IS_OK == 'true' && env.CHECK_ZIP_IS_OK == 'true'
-      uses: softprops/action-gh-release@v1
-      with:
-        files: |
-          OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.img
-          OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/OrangeFox*.zip
-        name: Unofficial OrangeFox for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
-        tag_name: ${{ github.run_id }}
-        body: |
-          Build: ${{ github.event.inputs.MANIFEST_BRANCH }}
-          Device: [Device Tree/Branch](${{ github.event.inputs.DEVICE_TREE }}/tree/${{ github.event.inputs.DEVICE_TREE_BRANCH }})
-          Commit: Most recent [commit](${{ github.event.inputs.DEVICE_TREE }}/commit/${{ env.COMMIT_ID }}) during building.
+      - name: Check Manifest Branch
+        uses: haya14busa/action-cond@v1
+        id: fox_branch
+        with:
+          cond: ${{ github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' }}
+          if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image
+          if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka ${{ github.event.inputs.BUILD_TARGET }}image
+
+      - name: Building OrangeFox
+        run: |
+          cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+          set +e
+          source build/envsetup.sh
+          export ALLOW_MISSING_DEPENDENCIES=true
+          set -e
+          ${{ steps.fox_branch.outputs.value }}
+
+      - name: Set Build Date # For Build Date Info, currently using Asia/Manila
+        run: |
+          echo "BUILD_DATE=$(TZ=Asia/Manila date +%Y%m%d)" >> $GITHUB_ENV
+
+      - name: Collect Build Outputs
+        id: collect_outputs
+        run: |
+          FOX_DIR="${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}"
+          OUT_PRODUCT_DIR="${FOX_DIR}/out/target/product/${{ github.event.inputs.DEVICE_NAME }}"
+          STAGE_DIR="${GITHUB_WORKSPACE}/ofrp_output"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+
+          echo "=== Isi direktori product target ==="
+          ls -lh "$OUT_PRODUCT_DIR" 2>/dev/null || echo "Direktori $OUT_PRODUCT_DIR tidak ditemukan."
+
+          if [ -d "$OUT_PRODUCT_DIR" ]; then
+            find "$OUT_PRODUCT_DIR" -maxdepth 2 -type f \( -name "OrangeFox*.zip" -o -name "OrangeFox*.img" -o -name "vendor_boot.img" -o -name "vendorboot.img" -o -name "recovery.img" -o -name "boot.img" \) -exec cp -f {} "$STAGE_DIR/" \;
+          fi
+
+          if [ -z "$(ls -A "$STAGE_DIR" 2>/dev/null)" ] && [ -d "${FOX_DIR}/out/target/product" ]; then
+            find "${FOX_DIR}/out/target/product" -maxdepth 3 -type f \( -name "*.zip" -o -name "vendor_boot.img" -o -name "vendorboot.img" -o -name "OrangeFox*.img" \) -exec cp -f {} "$STAGE_DIR/" \;
+          fi
+
+          echo "=== File yang disiapkan untuk upload ==="
+          ls -lh "$STAGE_DIR" || true
+
+          if [ -n "$(ls -A "$STAGE_DIR" 2>/dev/null)" ]; then
+            echo "HAS_OUTPUT=true" >> $GITHUB_ENV
+          else
+            echo "HAS_OUTPUT=false" >> $GITHUB_ENV
+          fi
+
+      - name: Upload Artifact
+        if: env.HAS_OUTPUT == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-${{ github.event.inputs.DEVICE_NAME }}-${{ github.run_id }}
+          if-no-files-found: ignore
+          path: ofrp_output/*
+
+      - name: Upload to Release
+        if: env.HAS_OUTPUT == 'true'
+        uses: softprops/action-gh-release@v1
+        with:
+          fail_on_unmatched_files: false
+          files: ofrp_output/*
+          name: Unofficial OrangeFox for ${{ github.event.inputs.DEVICE_NAME }} // ${{ env.BUILD_DATE }}
+          tag_name: build-${{ github.run_id }}
+          body: |
+            Build: ${{ github.event.inputs.MANIFEST_BRANCH }}
+            Device: [Device Tree/Branch](${{ github.event.inputs.DEVICE_TREE }}/tree/${{ github.event.inputs.DEVICE_TREE_BRANCH }})
+            Commit: Most recent [commit](${{ github.event.inputs.DEVICE_TREE }}/commit/${{ env.COMMIT_ID }}) during building.
